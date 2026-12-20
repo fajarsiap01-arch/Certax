@@ -1,4 +1,3 @@
-cat > ~/Certax/.github/workflows/build.yml <<'YAML_END'
 name: Build KHDS Merah
 
 on:
