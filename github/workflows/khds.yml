@@ -1,1 +1,208 @@
+cat > ~/Certax/.github/workflows/build.yml <<'YAML_END'
+name: Build KHDS Merah
 
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bersihkan file lama
+        run: |
+          rm -f MainActivity.kt Shell.kt Features.kt
+          rm -rf app/src/main/java app/src/main/res
+
+      - name: Buat file konfigurasi
+        run: |
+          mkdir -p app/src/main/java/com/khds/tools
+          mkdir -p app/src/main/res/drawable
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KHDS"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.khds.tools"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.khds.tools"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+
+              buildFeatures {
+                  compose = true
+              }
+
+              composeOptions {
+                  kotlinCompilerExtensionVersion = "1.5.14"
+              }
+          }
+
+          dependencies {
+              implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.foundation:foundation")
+              implementation("androidx.activity:activity-compose:1.9.0")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+              implementation("dev.rikka.shizuku:api:13.1.5")
+              implementation("dev.rikka.shizuku:provider:13.1.5")
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <queries>
+                  <package android:name="moe.shizuku.privileged.api" />
+                  <package android:name="com.dts.freefireth" />
+                  <package android:name="com.dts.freefiremax" />
+              </queries>
+
+              <application
+                  android:allowBackup="false"
+                  android:icon="@drawable/ic_launcher"
+                  android:label="KHDS"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+                  <activity
+                      android:name=".KhdsActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <provider
+                      android:name="rikka.shizuku.ShizukuProvider"
+                      android:authorities="${applicationId}.shizuku"
+                      android:enabled="true"
+                      android:exported="true"
+                      android:multiprocess="false"
+                      android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#110809"
+                  android:pathData="M0,0h108v108h-108z" />
+              <path
+                  android:fillColor="#E5262E"
+                  android:pathData="M30,28h12v20l20,-20h16l-24,24l24,28h-16l-20,-23v23h-12z" />
+          </vector>
+          EOF
+
+      - name: Rapikan file kode
+        run: |
+          F=$(find . -name KhdsApp.kt -not -path "./app/*" -not -path "./.git/*" | head -n 1)
+          if [ -z "$F" ]; then
+            echo "::error::KhdsApp.kt tidak ketemu. Taruh di root repo."
+            exit 1
+          fi
+          if ! tail -n 3 "$F" | grep -q "END KHDS"; then
+            echo "::error::KhdsApp.kt terpotong. Baris terakhir harus // END KHDS"
+            exit 1
+          fi
+          if ! grep -q "^package com.khds.tools" "$F"; then
+            echo "::error::Baris pertama KhdsApp.kt harus package com.khds.tools"
+            exit 1
+          fi
+          cp "$F" app/src/main/java/com/khds/tools/KhdsApp.kt
+          echo "File kode OK: $F"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build
+        run: gradle assembleDebug --stacktrace --console=plain 2>&1 | tee build.log
+
+      - name: Tampilkan error
+        if: failure()
+        run: |
+          grep -E '^e: ' build.log | sed 's/^/::error::/' | head -n 20 || true
+          tail -n 40 build.log || true
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KHDS-Merah
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            build.log
+YAML_END
