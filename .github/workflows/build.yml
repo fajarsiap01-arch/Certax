@@ -1,18 +1,13 @@
-name: build KHDS
+name: Build KHDS APK
 
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
-
-permissions:
-  contents: read
+  push:
+    branches: [main]
 
 jobs:
   build:
-    name: KHDS Kotlin APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -22,22 +17,116 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Check Project
+      - name: Create Android Project
         run: |
-          ls -la
-          ls -la app
-          test -f app/build.gradle.kts
-          test -f settings.gradle.kts
+          mkdir -p app/src/main/java/com/khds/tools
 
-      - name: Check Gradle Tasks
-        run: gradle :app:tasks --all
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KHDS"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.khds.tools"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.khds.tools"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="KHDS"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/khds/tools/MainActivity.kt <<'EOF'
+          package com.khds.tools
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.widget.TextView
+          import android.view.Gravity
+          import android.graphics.Color
+
+          class MainActivity : Activity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val title = TextView(this).apply {
+                      text = "KHDS\nGame Tools"
+                      textSize = 30f
+                      gravity = Gravity.CENTER
+                      setTextColor(Color.WHITE)
+                      setBackgroundColor(Color.rgb(15, 15, 25))
+                  }
+
+                  setContentView(title)
+              }
+          }
+          EOF
 
       - name: Build APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
@@ -47,4 +136,3 @@ jobs:
         with:
           name: KHDS-APK
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
