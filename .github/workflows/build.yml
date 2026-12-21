@@ -18,24 +18,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Install SDK 35
-        run: |
-          echo "SDK: $ANDROID_HOME"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build KHDS APK
+      - name: Check Project
+        run: |
+          ls -la
+          ls -la app
+          test -f app/build.gradle.kts
+          test -f settings.gradle.kts
+
+      - name: Check Gradle Tasks
+        run: gradle :app:tasks --all
+
+      - name: Build APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
