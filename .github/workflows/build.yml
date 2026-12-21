@@ -1,56 +1,24 @@
-name: build KHDS 
+name: build KHDS
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: khds-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  validate:
-    name: KHDS Project Validation
+  build:
+    name: KHDS Kotlin APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      - name: Check Project Structure
-        run: |
-          echo "===== KHDS VALIDATION ====="
-          ls -la
-
-          if [ ! -f gradlew ]; then
-            echo "::error::gradlew tidak ditemukan"
-            exit 1
-          fi
-
-          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-            echo "::error::Gradle Wrapper tidak lengkap"
-            exit 1
-          fi
-
-          echo "Project validation passed"
-
-  build:
-    name: KHDS APK Compiler
-    needs: validate
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java JDK 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -59,47 +27,23 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle Cache
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: System Information
+      - name: Check Files
         run: |
-          java -version
-          echo "Android SDK: $ANDROID_HOME"
-          df -h
+          ls -la
+          find . -name "*.gradle.kts"
+          find . -name "*.kt"
 
-      - name: Prepare Gradle Wrapper
-        run: |
-          chmod +x gradlew
-          ./gradlew --version
+      - name: Build APK
+        run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Clean Project
-        run: ./gradlew clean --stacktrace
-
-      - name: Compile Debug APK
-        run: |
-          ./gradlew assembleDebug \
-            --stacktrace \
-            --no-daemon \
-            --max-workers=2
-
-      - name: Collect APK
-        run: |
-          mkdir -p output
-          find . -type f -name "*.apk" \
-            -exec cp {} output/ \;
-
-          if [ -z "$(ls -A output)" ]; then
-            echo "::error::APK tidak ditemukan"
-            exit 1
-          fi
-
-          ls -lh output
-
-      - name: Upload KHDS APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: KHDS-APK
-          path: output/*.apk
-          retention-days: 30
+          path: "**/build/outputs/apk/**/*.apk"
           if-no-files-found: error
