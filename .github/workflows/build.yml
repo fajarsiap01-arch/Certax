@@ -19,22 +19,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      -       - name: Setup Android SDK
+      - name: Prepare Android SDK
+        shell: bash
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          ls "$ANDROID_HOME"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
-      - name: Install Android SDK 35
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [ ! -d "$SDK/platforms/android-35" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+              --sdk_root="$SDK" "platforms;android-35"
+          fi
+
+          echo "Android SDK ready"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Create project structure
+      - name: Create Android project
+        shell: bash
         run: |
           mkdir -p app/src/main/java/com/khds/tools
 
@@ -46,14 +51,12 @@ jobs:
                   gradlePluginPortal()
               }
           }
-
           dependencyResolutionManagement {
               repositories {
                   google()
                   mavenCentral()
               }
           }
-
           rootProject.name = "KHDS"
           include(":app")
           EOF
